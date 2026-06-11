@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎯 پروژه آنلاین تشخیص ژست دست</title>
+    
+    <!-- بارگذاری کتابخانه‌های رسمی مدیاپایپ از طریق CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background-color: #121212;
+            color: white;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 20px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+        video, canvas {
+            background-color: #1e1e1e;
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+        }
+        #webcam {
+            transform: scaleX(-1);
+        }
+        #pink-panel {
+            width: 640px;
+            height: 480px;
+            background-color: rgb(220, 195, 255);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+            position: relative;
+            overflow: hidden;
+        }
+        #overlay-img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+        }
+        .status {
+            font-size: 20px;
+            margin-top: 10px;
+            color: #a8ffb2;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>🎯 پروژه آنلاین تشخیص ژست دست با هوش مصنوعی (نسخه وب)</h1>
+    <p>دستت رو جلوی وب‌کم بگیر تا افکت‌ها روی پنل صورتی ظاهر بشن!</p>
+    <div id="gesture-name" class="status">در حال بارگذاری هوش مصنوعی...</div>
+
+    <div class="container">
+        <video id="webcam" width="640" height="480" autoplay playsinline></video>
+        <div id="pink-panel">
+            <img id="overlay-img" src="images/silhouette.jpg" alt="ژست">
+        </div>
+    </div>
+
+    <canvas id="output_canvas" width="640" height="480" style="display:none;"></canvas>
+
+    <script>
+        const videoElement = document.getElementById('webcam');
+        const overlayImg = document.getElementById('overlay-img');
+        const gestureNameDiv = document.getElementById('gesture-name');
+
+        const IMAGES_PATH = "images/";
+
+        function getFingersUp(landmarks) {
+            const tips = [4, 8, 12, 16, 20];
+            const bases = [3, 6, 10, 14, 18];
+            let up = [];
+
+            up.push(landmarks[4].x < landmarks[3].x);
+
+            for (let i = 1; i < 5; i++) {
+                up.push(landmarks[tips[i]].y < landmarks[bases[i]].y);
+            }
+            return up;
+        }
+
+        function analyzeGesture(results) {
+            if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+                return "silhouette";
+            }
+
+            const landmarks = results.multiHandLandmarks[0];
+            const up = getFingersUp(landmarks);
+            
+            const [thumb, index, middle, ring, pinky] = up;
+
+            if (thumb && !index && !middle && !ring && !pinky) return "thumbsup";
+            if (index && middle && !ring && !pinky && !thumb) return "victory";
+            if (middle && !index && !ring && !pinky) return "middle";
+            if (index && !middle && !ring && !pinky && !thumb) return "quiet";
+            
+            if (results.multiHandLandmarks.length >= 2) {
+                const landmarks2 = results.multiHandLandmarks[1];
+                const up2 = getFingersUp(landmarks2);
+                if (thumb && index && !middle && up2[0] && up2[1] && !up2[2]) return "heart";
+            }
+
+            if (index && middle && ring && pinky) return "tongue";
+            if (!index && !middle && !ring && !pinky && !thumb) return "angry";
+
+            return "thinking";
+        }
+
+        function onResults(results) {
+            const gesture = analyzeGesture(results);
+            gestureNameDiv.innerText = `ژست تشخیص داده شده: ${gesture.toUpperCase()}`;
+            overlayImg.src = `${IMAGES_PATH}${gesture}.jpg`;
+        }
+
+        const hands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+        });
+
+        hands.setOptions({
+            maxNumHands: 2,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.6,
+            minTrackingConfidence: 0.5
+        });
+
+        hands.onResults(onResults);
+
+        const camera = new Camera(videoElement, {
+            onFrame: async () => {
+                await hands.send({image: videoElement});
+            },
+            width: 640,
+            height: 480
+        });
+        
+        camera.start().then(() => {
+            gestureNameDiv.innerText = "هوش مصنوعی فعال شد! دستت رو بیار جلوی دوربین.";
+        }).catch(err => {
+            gestureNameDiv.innerText = "خطا در دسترسی به وب‌کم!";
+            console.error(err);
+        });
+    </script>
+</body>
+</html>
